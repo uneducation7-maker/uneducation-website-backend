@@ -1,0 +1,30 @@
+{
+  "name": "uneducation-backend",
+  "version": "1.1.0",
+  "description": "U.N. Education consultancy backend (MVC, MongoDB, Node.js, JWT auth, Google Sheets sync)",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js",
+    "seed:admin": "node scripts/createAdmin.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cookie-parser": "^1.4.6",
+    "cors": "^2.8.6",
+    "dotenv": "^16.6.1",
+    "express": "^4.22.3",
+    "express-rate-limit": "^7.4.0",
+    "express-validator": "^7.2.0",
+    "googleapis": "^144.0.0",
+    "helmet": "^7.2.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongodb": "^7.10.1",
+    "mongoose": "^8.24.15",
+    "nodemailer": "^6.9.14"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
+  }
+}
