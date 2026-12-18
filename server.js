@@ -34,7 +34,7 @@ const allowedOrigins = [
   "https://www.uneducation.edu.np",
   "https://uneducation.edu.np",
   "https://uneducation-website-front.uneducation7.workers.dev",
-  "http://localhost:5173"
+  "http://localhost:5173",
 ];
 
 // if (process.env.NODE_ENV !== "production") {
