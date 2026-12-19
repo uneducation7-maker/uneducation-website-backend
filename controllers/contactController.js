@@ -19,16 +19,40 @@ const EDITABLE_FIELDS = [
   "emailStatus",
 ];
 
+// Notifications are best-effort and run after the HTTP response.
+// The saved contact is the source of truth if a notification fails.
+async function processContactNotifications(contact) {
+  let emailStatus = "failed";
+
+  if (process.env.CONTACT_EMAIL_ENABLED !== "false") {
+    try {
+      await sendContactEmail(contact);
+      emailStatus = "sent";
+    } catch (err) {
+      console.error("[mail] Failed to send inquiry email:", err.message);
+    }
+  } else {
+    console.log("[mail] Contact email disabled by configuration");
+  }
+
+  contact.emailStatus = emailStatus;
+  try {
+    // Update only the notification status; leave other fields untouched.
+    await Contact.updateOne({ _id: contact._id }, { $set: { emailStatus } });
+  } catch (err) {
+    console.error("[db] Failed to update emailStatus:", err.message);
+  }
+
+  try {
+    await appendContactToSheet(contact);
+  } catch (err) {
+    console.error("[sheets] Failed to append row:", err.message);
+  }
+}
+
 // @desc   Create a new contact/application inquiry
 // @route  POST /api/contact
 // @access Public
-//
-// Order of operations matters here: we PERSIST the inquiry to MongoDB first,
-// then attempt the email notification and Google Sheets sync afterwards.
-// Previously the email was sent before the DB write, so a slow/failed DB
-// write after a successful send could lose the student's data entirely even
-// though "an email went out". Saving first guarantees the inquiry is never
-// lost; the email/sheet steps are best-effort side effects layered on top.
 const createContact = async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
@@ -48,6 +72,7 @@ const createContact = async (req, res) => {
   } = req.body;
 
   let contact;
+  const startedAt = Date.now();
   try {
     contact = await Contact.create({
       fullName,
@@ -69,37 +94,21 @@ const createContact = async (req, res) => {
     });
   }
 
-  // From here on the record is safely persisted — email/sheets failures are
-  // logged and reflected in emailStatus, but never turned into a 500 for the
-  // student (their submission already succeeded).
-  let emailStatus = "sent";
-  try {
-    await sendContactEmail(contact);
-  } catch (err) {
-    console.error("[mail] Failed to send inquiry email:", err.message);
-    emailStatus = "failed";
-  }
+  console.log(`[db] Contact saved in ${Date.now() - startedAt}ms`);
 
-  try {
-    contact.emailStatus = emailStatus;
-    await contact.save();
-  } catch (err) {
-    console.error("[db] Failed to update emailStatus:", err.message);
-  }
-
-  try {
-    await appendContactToSheet(contact);
-  } catch (err) {
-    console.error("[sheets] Failed to append row:", err.message);
-  }
-
-  return res.status(201).json({
+  // Confirm submission only after MongoDB successfully saves the record.
+  res.status(201).json({
     success: true,
-    message:
-      emailStatus === "sent"
-        ? "Your application has been submitted and emailed to our team."
-        : "Your application was saved, but the email notification failed. Our team will still follow up.",
+    message: "Your application has been submitted successfully. Our team will follow up.",
     data: contact,
+  });
+
+  // Do not block the student's request on email or Google Sheets.
+  // This is best-effort work, not a durable job queue.
+  setImmediate(() => {
+    processContactNotifications(contact).catch((err) => {
+      console.error("[contact] Notification processing failed:", err.message);
+    });
   });
 };
 
